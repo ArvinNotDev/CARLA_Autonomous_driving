@@ -53,8 +53,8 @@
     "min_side_pixels": 12,
     "lane_offset_ratio": 0.16,
     "center_smoothing": 0.3,
-    "obstacle_detection_enabled": false,
-    "obstacle_lane_change_enabled": false,
+    "obstacle_detection_enabled": true,
+    "obstacle_lane_change_enabled": true,
     "city_crosswalk_enabled": true,
     "junction_sign_model_path": "models_and_datasets/Avis_models/sign_detector_deadlock.onnx",
     "city_junction_sign_enabled": true,
@@ -94,9 +94,10 @@
     "obstacle_sensor_clear_threshold_cm": 900,
     "obstacle_sensor_clear_confirm_frames": 5,
     "obstacle_lane_change_speed_kmh": 4.5,
-    "obstacle_lane_change_steer_distance_m": 1.0,
-    "obstacle_lane_change_left_steer": 0.3,
-    "obstacle_lane_change_right_steer": 0.3,
+    "obstacle_lane_change_return_distance_m": 1.5,
+    "obstacle_lane_change_steer_distance_m": 0.6,
+    "obstacle_lane_change_left_steer": 0.7,
+    "obstacle_lane_change_right_steer": 0.7,
     "obstacle_lane_change_retry_steer": 0.2,
     "obstacle_lane_change_retry_pulse_distance_m": 0.15,
     "obstacle_lane_line_confirm_frames": 3,
@@ -104,10 +105,10 @@
     "obstacle_clearance_after_pass_m": 5.0,
     "adaptive_roi_enabled": true,
     "drivable_recovery_enabled": false,
-    "adaptive_roi_max_expansion_ratio": 0.1,
-    "adaptive_roi_edge_trigger_ratio": 0.18,
-    "adaptive_roi_expand_step_ratio": 0.015,
-    "adaptive_roi_recovery_frames": 4,
+    "adaptive_roi_max_expansion_ratio": 0.05,
+    "adaptive_roi_edge_trigger_ratio": 0.15,
+    "adaptive_roi_expand_step_ratio": 0.01,
+    "adaptive_roi_recovery_frames": 2,
     "adaptive_roi_restore_step_ratio": 0.01
   },
   "maneuvers": {
@@ -166,5 +167,5 @@
       }
     ]
   },
-  "saved_at": 1795817364.0438173
+  "saved_at": 1795867968.1133294
 }
