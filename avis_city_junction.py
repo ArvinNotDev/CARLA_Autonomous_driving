@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from collections import deque
 import json
 import math
 import time
@@ -593,16 +592,8 @@ class AvisCityJunctionController:
         self._trigger = JunctionTriggerLatch(clear_duration=1.0)
         self._phase = "IDLE"
         self._pending_sign_type: str | None = None
-        self._pending_long_sign_type: str | None = None
-        self._pending_far_route_type: str | None = None
         self._pending_sign_confidence = 0.0
         self._pending_sign_at: float | None = None
-        # Track long-range route selection separately from the final-frame
-        # evidence used to refine an established LEFT/RIGHT/STRAIGHT choice.
-        self._sign_votes: dict[str, tuple[int, float]] = {}
-        self._far_route_votes: dict[str, tuple[int, float]] = {}
-        self._recent_sign_votes: deque[tuple[str | None, float]] = deque(maxlen=5)
-        self._last_sign_vote_at: float | None = None
         self._last_sign_observed_at: float | None = None
         self._sign_locked_until_clear = False
         self._sign_clear_frames = 0
@@ -687,16 +678,10 @@ class AvisCityJunctionController:
         self._last_sign_prediction = dict(prediction)
 
         max_age = max(0.5, float(settings.get("city_junction_sign_max_age_seconds", 20.0)))
-        if self._last_sign_vote_at is not None and now - self._last_sign_vote_at > max_age:
+        if self._pending_sign_at is not None and now - self._pending_sign_at > max_age:
             self._pending_sign_type = None
-            self._pending_long_sign_type = None
-            self._pending_far_route_type = None
             self._pending_sign_confidence = 0.0
             self._pending_sign_at = None
-            self._sign_votes.clear()
-            self._far_route_votes.clear()
-            self._recent_sign_votes.clear()
-            self._last_sign_vote_at = None
 
         try:
             class_map = parse_city_sign_class_map(
@@ -720,89 +705,22 @@ class AvisCityJunctionController:
                 if self._sign_clear_frames >= required_clear:
                     self._sign_locked_until_clear = False
                     self._sign_clear_frames = 0
-                    self._sign_votes.clear()
-                    self._far_route_votes.clear()
                     self._pending_sign_type = None
-                    self._pending_long_sign_type = None
-                    self._pending_far_route_type = None
                     self._pending_sign_confidence = 0.0
                     self._pending_sign_at = None
-                    self._last_sign_vote_at = None
-                    self._recent_sign_votes.clear()
             else:
                 self._sign_clear_frames = 0
             return
 
-        self._recent_sign_votes.append((canonical, float(confidence)))
-
-        recent_route, _ = self._recent_route_candidate(settings)
-        if recent_route is not None:
-            self._pending_sign_type = recent_route
-            self._pending_sign_confidence = self._recent_route_confidence(recent_route)
-            self._pending_sign_at = observed_at
-        elif self._pending_sign_type in {"LEFT", "RIGHT", "STRAIGHT"}:
-            self._pending_sign_type = None
-            self._pending_sign_confidence = 0.0
-            self._pending_sign_at = None
-
         if canonical is None:
             return
 
-        confirm_frames = max(
-            1, min(10, int(settings.get("city_junction_sign_confirm_frames", 2)))
-        )
-        if canonical in {"LEFT", "RIGHT", "STRAIGHT"}:
-            count, confidence_total = self._far_route_votes.get(canonical, (0, 0.0))
-            self._far_route_votes[canonical] = (
-                count + 1,
-                confidence_total + float(confidence),
-            )
-            self._last_sign_vote_at = observed_at
-            ranked_routes = sorted(
-                self._far_route_votes,
-                key=lambda vote: self._far_route_votes[vote],
-                reverse=True,
-            )
-            leader_route = ranked_routes[0]
-            leader_route_count = self._far_route_votes[leader_route][0]
-            incumbent_count = (
-                self._far_route_votes.get(self._pending_far_route_type, (0, 0.0))[0]
-                if self._pending_far_route_type is not None else 0
-            )
-            if leader_route_count >= confirm_frames:
-                if self._pending_far_route_type is None or leader_route == self._pending_far_route_type:
-                    self._pending_far_route_type = leader_route
-                else:
-                    switch_margin = 4 if self._pending_far_route_type == "STRAIGHT" else 2
-                    if leader_route_count - incumbent_count >= switch_margin:
-                        self._pending_far_route_type = leader_route
-            return
-
-        count, confidence_total = self._sign_votes.get(canonical, (0, 0.0))
-        self._sign_votes[canonical] = (count + 1, confidence_total + float(confidence))
-        self._last_sign_vote_at = observed_at
-        ranked = sorted(
-            self._sign_votes,
-            key=lambda vote: self._sign_votes[vote],
-            reverse=True,
-        )
-        leader = ranked[0]
-        leader_count, leader_confidence_total = self._sign_votes[leader]
-        runner_up_count = self._sign_votes[ranked[1]][0] if len(ranked) > 1 else 0
-        has_consensus = leader_count >= confirm_frames
-        has_clear_margin = leader_count - runner_up_count >= 2
-        if has_consensus and (
-            self._pending_sign_type is None
-            or leader == self._pending_sign_type
-            or has_clear_margin
-        ):
-            self._pending_long_sign_type = leader
-            if self._pending_sign_type not in {"LEFT", "RIGHT", "STRAIGHT"}:
-                self._pending_sign_type = leader
-                self._pending_sign_confidence = (
-                    leader_confidence_total / leader_count
-                )
-                self._pending_sign_at = observed_at
+        # Follow each confident model decision directly. The latest valid
+        # class replaces the previous route; distance and frame votes do not
+        # keep an older choice active through newer model decisions.
+        self._pending_sign_type = canonical
+        self._pending_sign_confidence = float(confidence)
+        self._pending_sign_at = observed_at
 
     @staticmethod
     def _valid_distance_sample(speed_kmh: Any, timestamp: Any) -> tuple[float, float] | None:
@@ -947,17 +865,10 @@ class AvisCityJunctionController:
         self._distance_last_speed_kmh = None
         self._distance_sample_interval_seconds = 0.0
         self._distance_last_increment_m = 0.0
-        # Begin a fresh sign-voting window for the approach to the next
-        # crosswalk; no sign seen during the completed maneuver carries over.
+        # Start the next approach without carrying the previous sign forward.
         self._pending_sign_type = None
-        self._pending_long_sign_type = None
-        self._pending_far_route_type = None
         self._pending_sign_confidence = 0.0
         self._pending_sign_at = None
-        self._sign_votes.clear()
-        self._far_route_votes.clear()
-        self._recent_sign_votes.clear()
-        self._last_sign_vote_at = None
         self._sign_locked_until_clear = False
         self._sign_clear_frames = 0
         self._cooldown_until = now + self.POST_MANEUVER_CROSSWALK_IGNORE_SECONDS
@@ -1032,28 +943,8 @@ class AvisCityJunctionController:
             )
             if pending and self._phase == "IDLE" and not cooldown_active:
                 self._trigger.acknowledge()
-                if self._pending_long_sign_type == "STOP":
-                    self._active_route_type = "STOP"
-                elif self._pending_long_sign_type in {"LEFT_90", "RIGHT_90"}:
-                    self._active_route_type = self._pending_long_sign_type
-                else:
-                    far_route = self._pending_far_route_type
-                    recent_route, recent_count = self._recent_route_candidate(settings)
-                    if far_route is None:
-                        self._active_route_type = self._pending_long_sign_type or "STRAIGHT"
-                    elif recent_route is None or recent_route == far_route:
-                        self._active_route_type = far_route
-                    else:
-                        switch_count = (
-                            4 if far_route == "STRAIGHT" and recent_route in {"LEFT", "RIGHT"}
-                            else 3
-                        )
-                        self._active_route_type = (
-                            recent_route if recent_count >= switch_count else far_route
-                        )
+                self._active_route_type = self._pending_sign_type or "STRAIGHT"
                 self._pending_sign_type = None
-                self._pending_long_sign_type = None
-                self._pending_far_route_type = None
                 self._pending_sign_confidence = 0.0
                 self._pending_sign_at = None
                 self._sign_locked_until_clear = True
@@ -1159,34 +1050,6 @@ class AvisCityJunctionController:
             self._last_reason = "junction_cooldown_complete"
 
         return self.snapshot(now=current, settings=settings)
-
-    def _recent_route_candidate(self, settings: dict[str, Any]) -> tuple[str | None, int]:
-        """Return the most common route class among the final five model frames."""
-        confirm_frames = max(
-            1, min(5, int(settings.get("city_junction_sign_confirm_frames", 2)))
-        )
-        counts: dict[str, tuple[int, float, int]] = {}
-        for index, (kind, confidence) in enumerate(self._recent_sign_votes):
-            if kind not in {"LEFT", "RIGHT", "STRAIGHT"}:
-                continue
-            count, confidence_total, _ = counts.get(kind, (0, 0.0, -1))
-            counts[kind] = (count + 1, confidence_total + confidence, index)
-        winner = max(
-            counts,
-            key=lambda kind: (counts[kind][0], counts[kind][2], counts[kind][1]),
-            default=None,
-        )
-        if winner is None or counts[winner][0] < confirm_frames:
-            return None, 0
-        return winner, counts[winner][0]
-
-    def _recent_route_confidence(self, route_type: str) -> float:
-        confidences = [
-            confidence
-            for kind, confidence in self._recent_sign_votes
-            if kind == route_type
-        ]
-        return sum(confidences) / len(confidences) if confidences else 0.0
 
     def snapshot(
         self,

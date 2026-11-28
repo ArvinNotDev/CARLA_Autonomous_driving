@@ -1208,7 +1208,6 @@ main{max-width:1500px;margin:0 auto;padding:24px clamp(14px,3vw,38px) 48px}.topl
           <div class="field full checkbox-field"><label for="city_junction_sign_enabled"><input id="city_junction_sign_enabled" type="checkbox" data-setting="city_junction_sign_enabled"><span>Enable ResNet18 junction-sign ONNX classifier in City mode</span></label></div>
           <div class="field full"><label for="junction_sign_model_path">Junction-sign ONNX model path</label><input id="junction_sign_model_path" type="text" data-setting="junction_sign_model_path" spellcheck="false"></div>
           <div class="field"><label for="city_junction_sign_confidence_threshold">Sign confidence threshold</label><input id="city_junction_sign_confidence_threshold" data-setting="city_junction_sign_confidence_threshold" type="number" min=".01" max=".99" step=".01"></div>
-          <div class="field"><label for="city_junction_sign_confirm_frames">Consecutive sign confirmations</label><input id="city_junction_sign_confirm_frames" data-setting="city_junction_sign_confirm_frames" type="number" min="1" max="10" step="1"></div>
           <div class="field"><label for="city_junction_sign_max_age_seconds">Maximum remembered sign age (s)</label><input id="city_junction_sign_max_age_seconds" data-setting="city_junction_sign_max_age_seconds" type="number" min=".5" max="120" step=".5"></div>
           <div class="field"><label for="city_junction_sign_input_size">Input size for dynamic ONNX input</label><input id="city_junction_sign_input_size" data-setting="city_junction_sign_input_size" type="number" min="32" max="2048" step="1"></div>
           <div class="field"><label for="city_maneuver_speed_kmh">Maneuver speed (km/h)</label><input id="city_maneuver_speed_kmh" data-setting="city_maneuver_speed_kmh" type="number" min="1" max="40" step=".5"></div>
@@ -1814,7 +1813,7 @@ $("resetManeuverSequenceButton").addEventListener("click", () => {
 });
 $("applyManeuversButton").addEventListener("click", async () => {
   syncManeuverSettingField();
-  const keys = new Set(["city_maneuver_sequences_json", "city_maneuver_speed_kmh", "city_maneuver_segment_timeout_seconds", "city_maneuver_distance_scale", "city_maneuver_distance_max_sample_gap_seconds", "city_junction_sign_confidence_threshold", "city_junction_sign_confirm_frames", "city_junction_sign_max_age_seconds", "city_junction_sign_class_order_json"]);
+  const keys = new Set(["city_maneuver_sequences_json", "city_maneuver_speed_kmh", "city_maneuver_segment_timeout_seconds", "city_maneuver_distance_scale", "city_maneuver_distance_max_sample_gap_seconds", "city_junction_sign_confidence_threshold", "city_junction_sign_max_age_seconds", "city_junction_sign_class_order_json"]);
   const updates = {};
   settingInputs.filter(input => keys.has(input.dataset.setting)).forEach(input => {
     const key = input.dataset.setting;
@@ -2454,7 +2453,7 @@ def create_avis_dashboard_app(state: AvisDashboardState) -> Flask:
             "city_maneuver_sequences_json", "city_maneuver_speed_kmh",
             "city_maneuver_segment_timeout_seconds", "city_maneuver_distance_scale",
             "city_maneuver_distance_max_sample_gap_seconds",
-            "city_junction_sign_confidence_threshold", "city_junction_sign_confirm_frames",
+            "city_junction_sign_confidence_threshold",
             "city_junction_sign_max_age_seconds", "city_junction_sign_class_order_json",
         }
         updates = {key: value for key, value in payload.items() if key in allowed}

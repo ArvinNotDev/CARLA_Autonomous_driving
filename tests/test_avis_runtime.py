@@ -960,7 +960,9 @@ def test_avis_dashboard_ui_exposes_every_persisted_setting():
     import re
 
     ui_keys = set(re.findall(r'data-setting="([^"]+)"', DASHBOARD_HTML))
-    assert ui_keys == set(DEFAULT_AVIS_SETTINGS)
+    # Retain the old profile field for import compatibility, but no longer
+    # expose it because sign-frame voting is intentionally disabled.
+    assert ui_keys == set(DEFAULT_AVIS_SETTINGS) - {"city_junction_sign_confirm_frames"}
     # Text path fields must be collected as strings instead of being discarded
     # by the numeric-only settings serializer.
     assert 'else if (input.type === "text")' in DASHBOARD_HTML

@@ -128,14 +128,13 @@ def test_six_sign_classes_are_mapped_without_conflating_normal_and_90_degree_tur
     assert "left" not in mapping["LEFT_90"]
 
 
-def test_final_five_sign_frames_reject_a_late_minority_outlier():
+def test_latest_confident_model_decision_replaces_the_previous_sign():
     settings = _settings()
     controller = AvisCityJunctionController()
     for timestamp in (1.0, 1.1, 1.2):
         _observe_sign(controller, settings, "left", timestamp)
-    for timestamp in (1.3, 1.4):
-        selected = _observe_sign(controller, settings, "right", timestamp)
-    assert selected["selected_sign_type"] == "LEFT"
+    selected = _observe_sign(controller, settings, "right", 1.3)
+    assert selected["selected_sign_type"] == "RIGHT"
 
     crosswalk = controller.update(
         _crosswalk(), None,
@@ -147,11 +146,36 @@ def test_final_five_sign_frames_reject_a_late_minority_outlier():
         observation_timestamp=1.5,
         now=1.5,
     )
-    assert crosswalk["route_type"] == "LEFT"
-    assert crosswalk["selected_sign_type"] == "LEFT"
+    assert crosswalk["route_type"] == "RIGHT"
+    assert crosswalk["selected_sign_type"] == "RIGHT"
 
 
-def test_normal_left_right_selection_uses_only_the_last_five_sign_frames():
+@pytest.mark.parametrize(
+    ("label", "route"),
+    [
+        ("left", "LEFT"),
+        ("right", "RIGHT"),
+        ("straight", "STRAIGHT"),
+        ("90l", "LEFT_90"),
+        ("90r", "RIGHT_90"),
+        ("stop", "STOP"),
+    ],
+)
+def test_each_confident_model_class_is_selected_without_votes(label, route):
+    settings = _settings(city_junction_sign_confirm_frames=10)
+    controller = AvisCityJunctionController()
+
+    selected = _observe_sign(controller, settings, label, 1.0)
+    assert selected["selected_sign_type"] == route
+
+    crosswalk = _trigger_crosswalk(controller, settings, now=2.0)
+    assert crosswalk["route_type"] == route
+    assert crosswalk["phase"] == (
+        "MANEUVER" if route in {"LEFT_90", "RIGHT_90"} else "BRAKING"
+    )
+
+
+def test_latest_left_right_model_decision_is_used_without_frame_voting():
     settings = _settings()
     controller = AvisCityJunctionController()
     for timestamp in (1.0, 1.1, 1.2, 1.3, 1.4):
@@ -160,7 +184,6 @@ def test_normal_left_right_selection_uses_only_the_last_five_sign_frames():
         selected = _observe_sign(controller, settings, "right", timestamp)
 
     assert selected["selected_sign_type"] == "RIGHT"
-    assert controller._pending_far_route_type == "LEFT"
 
     crosswalk = controller.update(
         _crosswalk(), None,
@@ -175,28 +198,26 @@ def test_normal_left_right_selection_uses_only_the_last_five_sign_frames():
     assert crosswalk["route_type"] == "RIGHT"
 
 
-def test_stable_far_straight_ignores_a_three_frame_near_right_outlier():
+def test_one_new_right_decision_replaces_previous_straight_decisions():
     settings = _settings()
     controller = AvisCityJunctionController()
     for timestamp in (1.0, 1.1, 1.2, 1.3, 1.4):
         _observe_sign(controller, settings, "straight", timestamp)
-    for timestamp in (1.5, 1.6, 1.7):
-        _observe_sign(controller, settings, "right", timestamp)
+    selected = _observe_sign(controller, settings, "right", 1.5)
 
-    assert controller._pending_far_route_type == "STRAIGHT"
+    assert selected["selected_sign_type"] == "RIGHT"
     crosswalk = _trigger_crosswalk(controller, settings, now=1.8)
-    assert crosswalk["route_type"] == "STRAIGHT"
+    assert crosswalk["route_type"] == "RIGHT"
 
 
-def test_near_left_corrects_a_stable_far_right_decision():
+def test_one_new_left_decision_replaces_previous_right_decisions():
     settings = _settings()
     controller = AvisCityJunctionController()
     for timestamp in (1.0, 1.1, 1.2, 1.3, 1.4):
         _observe_sign(controller, settings, "right", timestamp)
-    for timestamp in (1.5, 1.6, 1.7):
-        _observe_sign(controller, settings, "left", timestamp)
+    selected = _observe_sign(controller, settings, "left", 1.5)
 
-    assert controller._pending_far_route_type == "RIGHT"
+    assert selected["selected_sign_type"] == "LEFT"
     crosswalk = _trigger_crosswalk(controller, settings, now=1.8)
     assert crosswalk["route_type"] == "LEFT"
 
@@ -213,7 +234,7 @@ def test_sign_vote_window_resets_when_a_maneuver_finishes():
     after_finish = controller.snapshot(now=2.0, settings=settings)
     assert after_finish["selected_sign_type"] is None
     _observe_sign(controller, settings, "right", 2.1)
-    selected = _observe_sign(controller, settings, "right", 2.2)
+    selected = controller.snapshot(now=2.1, settings=settings)
     assert selected["selected_sign_type"] == "RIGHT"
 
 
@@ -395,36 +416,22 @@ def test_right_left_and_straight_wait_five_seconds_after_the_vehicle_stops():
 
 
 @pytest.mark.parametrize(
-    ("label", "expected_route", "expected_steer"),
+    "label",
     [
-        ("90r", "RIGHT_90", 0.65),
-        ("90l", "LEFT_90", -0.5),
+        "90r",
+        "90l",
     ],
 )
-def test_90_degree_sign_starts_turn_immediately_without_braking_or_dwell(
-    label, expected_route, expected_steer
-):
-    settings = _settings(
-        city_maneuver_sequences_json=json.dumps(
-            {
-                "RIGHT_90": [{"distance_m": 0.5, "steering_value": 0.65}],
-                "LEFT_90": [{"distance_m": 0.5, "steering_value": -0.5}],
-            }
-        )
-    )
+def test_latest_normal_sign_decision_replaces_an_earlier_90_degree_sign(label):
+    settings = _settings()
     controller = AvisCityJunctionController()
     _confirm_sign(controller, label, settings)
     for timestamp in (1.2, 1.3, 1.4, 1.5, 1.6):
         _observe_sign(controller, settings, "right", timestamp)
 
     started = _trigger_crosswalk(controller, settings, speed=8.0)
-    assert started["phase"] == "MANEUVER"
-    assert started["braking"] is False
-    assert started["waiting_for_stop"] is False
-    assert started["maneuver_active"] is True
-    assert started["dwell_active"] is False
-    assert started["route_type"] == expected_route
-    assert started["steering_override"] == pytest.approx(expected_steer)
+    assert started["phase"] == "BRAKING"
+    assert started["route_type"] == "RIGHT"
 
 
 def test_stop_sign_holds_vehicle_after_dwell_and_never_starts_a_maneuver():
