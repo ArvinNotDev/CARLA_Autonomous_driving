@@ -1871,7 +1871,7 @@ class AvisCityCrosswalkStopController:
 
 
 class AvisModelObstacleLaneChangeController(AvisObstacleLaneChangeController):
-    """Model-triggered lane changes with a fixed 4 m return distance."""
+    """Model-triggered lane changes with a configurable return distance."""
 
     WAIT_RETURN_DISTANCE = "WAIT_RETURN_DISTANCE"
     # Compatibility aliases for integrations that used the former phase names.
@@ -1972,7 +1972,10 @@ class AvisModelObstacleLaneChangeController(AvisObstacleLaneChangeController):
                 "lane_change_retry_steer": None,
                 "lane_change_retry_pulse_distance_m": None,
                 "return_distance_stage": "DISABLED",
-                "return_after_distance_m": self.RETURN_AFTER_DISTANCE_M,
+                "return_after_distance_m": self._nonnegative_setting(
+                    settings, "obstacle_lane_change_return_distance_m",
+                    self.RETURN_AFTER_DISTANCE_M,
+                ),
                 "return_distance_travelled_m": 0.0,
                 "return_distance_remaining_m": 0.0,
                 "sensor_angle_override": int(settings.get("sensor_angle", 40)),
@@ -2208,7 +2211,7 @@ class AvisModelObstacleLaneChangeController(AvisObstacleLaneChangeController):
             self.phase_distance_m = 0.0
             self.left_lane_distance_m = 0.0
             self._reset_target_line_tracking()
-            self.return_distance_stage = "WAITING_FOR_4M"
+            self.return_distance_stage = "WAITING_FOR_RETURN_DISTANCE"
             self.model_lane_confirm_frames = 0
             pid_reset = True
 
@@ -2250,15 +2253,18 @@ class AvisModelObstacleLaneChangeController(AvisObstacleLaneChangeController):
             pid_reset = True
 
         # The return trigger is deliberately independent of all side sensors:
-        # count a fixed 4 m from the moment the model confirms the left lane.
-        return_distance_m = self.RETURN_AFTER_DISTANCE_M
+        # count the configured distance from model-confirmed left-lane entry.
+        return_distance_m = self._nonnegative_setting(
+            settings, "obstacle_lane_change_return_distance_m",
+            self.RETURN_AFTER_DISTANCE_M,
+        )
         if (
             self.phase == self.WAIT_RETURN_DISTANCE
             and self.left_lane_distance_m >= return_distance_m
         ):
-            self._begin_right_return("FIXED_4M_AFTER_LEFT_LANE", None)
+            self._begin_right_return("CONFIGURED_DISTANCE_AFTER_LEFT_LANE", None)
             self.left_lane_distance_m = 0.0
-            self.return_distance_stage = "4M_REACHED"
+            self.return_distance_stage = "RETURN_DISTANCE_REACHED"
             self.model_lane_confirm_frames = 0
             pid_reset = True
 

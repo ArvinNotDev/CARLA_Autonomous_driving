@@ -115,6 +115,7 @@ DEFAULT_AVIS_SETTINGS: dict[str, Any] = {
     "obstacle_sensor_clear_threshold_cm": 900,
     "obstacle_sensor_clear_confirm_frames": 5,
     "obstacle_lane_change_speed_kmh": 4.5,
+    "obstacle_lane_change_return_distance_m": 4.0,
     "obstacle_lane_change_steer_distance_m": 1.0,
     "obstacle_lane_change_left_steer": 0.30,
     "obstacle_lane_change_right_steer": 0.30,
@@ -220,6 +221,7 @@ _NUMERIC_LIMITS: dict[str, tuple[float, float, bool]] = {
     "obstacle_sensor_clear_threshold_cm": (51.0, 1500.0, True),
     "obstacle_sensor_clear_confirm_frames": (1.0, 30.0, True),
     "obstacle_lane_change_speed_kmh": (1.0, 20.0, False),
+    "obstacle_lane_change_return_distance_m": (0.0, 1000.0, False),
     "obstacle_lane_change_steer_distance_m": (0.1, 100.0, False),
     "obstacle_lane_change_left_steer": (0.001, 1.0, False),
     "obstacle_lane_change_right_steer": (0.001, 1.0, False),
@@ -1216,7 +1218,10 @@ main{max-width:1500px;margin:0 auto;padding:24px clamp(14px,3vw,38px) 48px}.topl
           <div class="field full"><div class="hint">Edit each route's ordered distance and steering steps in the dedicated Maneuvers tab. STOP is a terminal hold and has no movement sequence.</div></div>
         </div>
         <div class="section-label">Return to the right lane</div>
-        <div class="hint">After the model confirms the vehicle has entered the left lane, AVIS travels exactly 4 metres, then starts the right-lane change. The return uses the same model-confirmed steering pulse, pause, and gentler retry sequence as the initial move to the left. Right-side sensor readings and sensor timeouts do not control this return.</div>
+        <div class="fields">
+          <div class="field"><label for="obstacle_lane_change_return_distance_m">Distance in left lane before returning (m)</label><input id="obstacle_lane_change_return_distance_m" data-setting="obstacle_lane_change_return_distance_m" type="number" min="0" max="1000" step="0.5"></div>
+          <div class="field full"><div class="hint">After the model confirms entry into the left lane, AVIS travels the configured distance before starting the right-lane change. The return uses the same model-confirmed steering pulse, pause, and gentler retry sequence as the initial move to the left. Right-side sensor readings and sensor timeouts do not control this return.</div></div>
+        </div>
         <div class="section-label">Additional obstacle and lane-change tuning</div>
         <div class="fields">
           <div class="field"><label for="obstacle_front_threshold_cm">Front sensor obstacle threshold (cm)</label><input id="obstacle_front_threshold_cm" data-setting="obstacle_front_threshold_cm" type="number" min="50" max="1499" step="1"></div>

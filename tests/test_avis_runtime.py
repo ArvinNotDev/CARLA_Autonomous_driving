@@ -2327,7 +2327,7 @@ def test_avis_dashboard_exposes_obstacle_lane_change_settings(tmp_path):
     assert 'id="obstacle_pass_sensor_clear_threshold_cm" data-setting="obstacle_pass_sensor_clear_threshold_cm"' in html
     assert 'id="obstacle_return_delay_seconds" data-setting="obstacle_return_delay_seconds"' in html
     assert 'id="obstacle_pass_clearance_distance_m" data-setting="obstacle_pass_clearance_distance_m"' in html
-    assert "exactly 4 metres" in html
+    assert 'id="obstacle_lane_change_return_distance_m" data-setting="obstacle_lane_change_return_distance_m" type="number" min="0" max="1000" step="0.5"' in html
     assert "Right-side sensor readings and sensor timeouts do not control this return." in html
     assert 'id="obstacle_lane_change_retry_steer"' in html
     assert 'id="obstacle_lane_change_retry_pulse_distance_m"' in html
@@ -2335,7 +2335,6 @@ def test_avis_dashboard_exposes_obstacle_lane_change_settings(tmp_path):
     assert 'id="obstacle_clearance_after_pass_m" data-setting="obstacle_clearance_after_pass_m"' in html
     assert 'id="obstacle_return_distance_m"' not in html
     assert 'id="obstacle_front_threshold_cm" data-setting="obstacle_front_threshold_cm"' in html
-    assert "exactly 4 metres" in html
     assert "Right-side sensor readings and sensor timeouts do not control this return." in html
     assert 'id="obstacle_lane_line_search_max_distance_m" data-setting="obstacle_lane_line_search_max_distance_m"' in html
     assert "dedicated low lane-change speed" in html
@@ -3700,7 +3699,7 @@ def test_model_lane_output_drives_gentle_retries_in_both_directions():
         observation_id=5, frame_width=320, now=10.4,
     )
     assert left_confirmed["phase"] == controller.WAIT_RETURN_DISTANCE
-    assert left_confirmed["return_distance_stage"] == "WAITING_FOR_4M"
+    assert left_confirmed["return_distance_stage"] == "WAITING_FOR_RETURN_DISTANCE"
     assert left_confirmed["return_distance_remaining_m"] == pytest.approx(4.0)
 
     def wait_tick(sensors, observation_id, speed, dt, lane_left=0.90):
@@ -3733,7 +3732,7 @@ def test_model_lane_output_drives_gentle_retries_in_both_directions():
 
     return_started = wait_tick([0, 0, 0], 9, 36.0, 0.001, lane_left=0.10)
     assert return_started["phase"] == controller.STEER_RIGHT
-    assert return_started["return_reason"] == "FIXED_4M_AFTER_LEFT_LANE"
+    assert return_started["return_reason"] == "CONFIGURED_DISTANCE_AFTER_LEFT_LANE"
     assert return_started["steering_override"] == pytest.approx(0.30)
     assert return_started["lane_change_attempt_number"] == 1
 
@@ -3757,14 +3756,14 @@ def test_model_lane_output_drives_gentle_retries_in_both_directions():
     assert right_confirmed["return_reason"] == "RIGHT_LANE_CONFIRMED_BY_MODEL"
 
 
-def test_fixed_four_meter_return_ignores_right_sensor_and_has_no_sensor_timeout():
+def test_configured_return_distance_ignores_right_sensor_and_has_no_sensor_timeout():
     controller = AvisModelObstacleLaneChangeController()
     settings = dict(DEFAULT_AVIS_SETTINGS)
     settings["obstacle_pass_sensor_timeout_seconds"] = 0.1
     settings["obstacle_lane_line_search_max_distance_m"] = 40.0
     controller.phase = controller.WAIT_RETURN_DISTANCE
     controller.left_lane_distance_m = 0.0
-    controller.return_distance_stage = "WAITING_FOR_4M"
+    controller.return_distance_stage = "WAITING_FOR_RETURN_DISTANCE"
 
     for observation_id in range(1, 3):
         state = controller.update(
@@ -3815,6 +3814,29 @@ def test_fixed_four_meter_return_ignores_right_sensor_and_has_no_sensor_timeout(
     assert state["steering_override"] == pytest.approx(
         settings["obstacle_lane_change_right_steer"]
     )
+
+
+def test_model_lane_change_uses_configured_return_distance():
+    controller = AvisModelObstacleLaneChangeController()
+    settings = dict(DEFAULT_AVIS_SETTINGS)
+    settings["obstacle_lane_change_return_distance_m"] = 2.0
+    controller.phase = controller.WAIT_RETURN_DISTANCE
+
+    state = controller.update(
+        sensors=None,
+        speed_kmh=36.0,
+        dt=0.2,
+        left_x=None,
+        right_x=None,
+        settings=settings,
+        classifier_output=None,
+        observation_id=1,
+        frame_width=320,
+    )
+
+    assert state["phase"] == controller.STEER_RIGHT
+    assert state["return_after_distance_m"] == pytest.approx(2.0)
+    assert state["return_reason"] == "CONFIGURED_DISTANCE_AFTER_LEFT_LANE"
 
 
 
