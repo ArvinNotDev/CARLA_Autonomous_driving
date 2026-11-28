@@ -32,14 +32,14 @@
     "hough_threshold": 12,
     "hough_min_line_length_ratio": 0.035,
     "hough_max_line_gap": 24,
-    "ll_top_roi": 0.599,
-    "ll_bottom_roi": 0.753,
-    "ll_left_roi": 0.122,
-    "ll_right_roi": 0.364,
-    "rl_top_roi": 0.601,
-    "rl_bottom_roi": 0.754,
-    "rl_left_roi": 0.609,
-    "rl_right_roi": 0.85,
+    "ll_top_roi": 0.646,
+    "ll_bottom_roi": 0.754,
+    "ll_left_roi": 0.188,
+    "ll_right_roi": 0.381,
+    "rl_top_roi": 0.646,
+    "rl_bottom_roi": 0.755,
+    "rl_left_roi": 0.657,
+    "rl_right_roi": 0.849,
     "white_l_min": 165,
     "white_s_max": 115,
     "yellow_enabled": true,
@@ -95,9 +95,9 @@
     "obstacle_sensor_clear_confirm_frames": 5,
     "obstacle_lane_change_speed_kmh": 4.5,
     "obstacle_lane_change_return_distance_m": 1.5,
-    "obstacle_lane_change_steer_distance_m": 0.6,
-    "obstacle_lane_change_left_steer": 0.7,
-    "obstacle_lane_change_right_steer": 0.7,
+    "obstacle_lane_change_steer_distance_m": 0.4,
+    "obstacle_lane_change_left_steer": 0.8,
+    "obstacle_lane_change_right_steer": 0.8,
     "obstacle_lane_change_retry_steer": 0.2,
     "obstacle_lane_change_retry_pulse_distance_m": 0.15,
     "obstacle_lane_line_confirm_frames": 3,
@@ -167,5 +167,5 @@
       }
     ]
   },
-  "saved_at": 1795867968.1133294
+  "saved_at": 1795868117.9803226
 }
