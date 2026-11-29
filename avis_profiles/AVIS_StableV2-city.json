@@ -94,7 +94,7 @@
     "obstacle_sensor_clear_threshold_cm": 900,
     "obstacle_sensor_clear_confirm_frames": 5,
     "obstacle_lane_change_speed_kmh": 10.0,
-    "obstacle_lane_change_return_distance_m": 1.0,
+    "obstacle_lane_change_return_distance_m": 1.5,
     "obstacle_lane_change_steer_distance_m": 0.4,
     "obstacle_lane_change_left_steer": 0.8,
     "obstacle_lane_change_right_steer": 0.8,
@@ -167,5 +167,5 @@
       }
     ]
   },
-  "saved_at": 1795871364.692984
+  "saved_at": 1795966406.0315335
 }
