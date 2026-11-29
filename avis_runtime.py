@@ -1895,6 +1895,7 @@ class AvisModelObstacleLaneChangeController(AvisObstacleLaneChangeController):
         self.model_lane_confirm_frames = 0
         self.last_lane_target_observation_id = None
         self.return_distance_stage = "IDLE"
+        self.post_turn_lane_check_until: float | None = None
 
     @staticmethod
     def _nonnegative_setting(
@@ -1917,10 +1918,14 @@ class AvisModelObstacleLaneChangeController(AvisObstacleLaneChangeController):
         settings: dict[str, Any],
         classifier_output: dict[str, Any] | None,
         allow_new_maneuver: bool = True,
+        start_post_turn_lane_check: bool = False,
         observation_id: Any = None,
         frame_width: int | float | None = None,
         now: float | None = None,
     ) -> dict[str, Any]:
+        current_time = time.perf_counter() if now is None else float(now)
+        if not math.isfinite(current_time):
+            current_time = time.perf_counter()
         detection_enabled = bool(settings.get("obstacle_lane_change_enabled", True))
         if not detection_enabled:
             # Turning avoidance off must also cancel an already-started lane change.
@@ -1982,6 +1987,14 @@ class AvisModelObstacleLaneChangeController(AvisObstacleLaneChangeController):
                 "search_limit_reached": False,
             })
             return disabled_state
+
+        if start_post_turn_lane_check:
+            self.post_turn_lane_check_until = current_time + 3.0
+        elif (
+            self.post_turn_lane_check_until is not None
+            and current_time >= self.post_turn_lane_check_until
+        ):
+            self.post_turn_lane_check_until = None
 
         observation_is_new = (
             observation_id is not None
@@ -2048,6 +2061,34 @@ class AvisModelObstacleLaneChangeController(AvisObstacleLaneChangeController):
                 lane_label = "left" if lane_left_probability > lane_right_probability else "right"
             self.model_lane_label = lane_label if valid_output else None
             self.model_lane_confidence = lane_confidence if valid_output else None
+
+            # After a completed 90-degree city turn, use fresh, confident
+            # obstacle/lane-model predictions for three seconds to check the
+            # vehicle's lane. If it reports the left lane, enter the same
+            # model-confirmed right-lane return flow used after obstacle passes.
+            post_turn_check_active = (
+                self.post_turn_lane_check_until is not None
+                and current_time < self.post_turn_lane_check_until
+            )
+            if (
+                post_turn_check_active
+                and valid_output
+                and lane_label == "left"
+                and lane_confidence >= self._nonnegative_setting(
+                    settings, "obstacle_lane_confidence_threshold", 0.65
+                )
+                and self.phase in {self.RIGHT_LANE, self.LEFT_LANE, self.WAIT_RETURN_DISTANCE}
+            ):
+                self._start_target_line_tracking("right", observation_id)
+                self.phase = self.STEER_RIGHT
+                self.phase_distance_m = 0.0
+                self.left_lane_distance_m = 0.0
+                self.left_lane_target_distance_m = None
+                self.steering_pulse_index = 0
+                self.model_lane_confirm_frames = 0
+                self.return_reason = "POST_90_TURN_RETURN_TO_RIGHT_LANE"
+                self.return_distance_stage = "POST_TURN_LANE_CHECK"
+                self.post_turn_lane_check_until = None
 
             obstacle_confirm_frames = max(
                 1, int(self._nonnegative_setting(
@@ -4422,6 +4463,11 @@ def run_avis(args: argparse.Namespace) -> int:
                         ),
                         allow_new_maneuver=not bool(
                             city_junction_state.get("active", False)
+                        ),
+                        start_post_turn_lane_check=(
+                            bool(city_junction_state.get("just_completed"))
+                            and city_junction_state.get("last_route_type")
+                            in {"LEFT_90", "RIGHT_90"}
                         ),
                         observation_id=(
                             last_vision_result.completed_at if result_fresh else None
